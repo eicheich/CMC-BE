@@ -6,8 +6,8 @@ Rujukan arsitektur host: [cpanel_deployment_plan.md](cpanel_deployment_plan.md).
 ---
 
 ## 1. Python Environment & Dependencies
-- [ ] Pilih Python **3.11 atau 3.12** pada cPanel **Setup Python App** (minimum `3.10`).
-- [ ] Pasang hanya `requirements.txt` dasar (`fastapi`, `uvicorn`, `httpx`, `rapidfuzz`, `pytest`, `PyJWT`, `cryptography`).
+- [ ] Pilih Python **3.12** pada cPanel **Setup Python App** jika tersedia (jika tidak, gunakan `3.11`; minimum `3.10`).
+- [ ] Pasang hanya `requirements.txt` dasar (`fastapi`, `uvicorn`, `httpx`, `rapidfuzz`, `pytest`, `PyJWT`, `cryptography`, `a2wsgi`).
 - [ ] **Jangan** memasang `requirements-ml.txt` pada Free/shared LVE; pertahankan `CMC_ML_SHADOW=0`.
 - [ ] Pastikan wheel `rapidfuzz` dan `cryptography` terpasang bersih di virtualenv cPanel tanpa error kompilasi C.
 
@@ -34,7 +34,7 @@ Atur melalui cPanel **Setup Python App → Environment variables** atau `.env` y
 - [ ] Verifikasi preflight `OPTIONS` mengembalikan `Access-Control-Allow-Credentials: true` dan `Access-Control-Allow-Origin` sesuai origin produksi.
 
 ## 5. Startup ASGI / Passenger WSGI Compatibility
-- [ ] Jika host hanya mendukung Passenger/WSGI (bukan daemon Uvicorn native): pasang `a2wsgi==1.10.10` pada app cPanel terpisah dan buat file startup WSGI (`passenger_wsgi.py`) dengan `application = ASGIMiddleware(app)` dari `app.main`.
+- [ ] Jika host memakai Passenger/WSGI: set **Application root** ke folder backend, **startup file** `passenger_wsgi.py`, dan **entry point** `application`; adapter `a2wsgi==1.10.10` sudah ada di `requirements.txt`.
 - [ ] Jika host mendukung proses ASGI persisten: jalankan `python -m uvicorn app.main:app --host 127.0.0.1 --port <port>`.
 
 ## 6. Connectivity, Resource Limits & Smoke Check

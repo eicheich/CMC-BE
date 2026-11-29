@@ -35,7 +35,7 @@ Tanpa `CMC_ML_SHADOW=1`, ML tidak melakukan inference dan tidak memengaruhi resp
 
 `CROSSREF_CONTACT` dan `OPENALEX_API_KEY` bersifat opsional. Konfigurasi dapat dibaca dari environment atau `.env` lokal; `.env` tidak boleh di-commit. Metadata dicari di Crossref dan OpenAlex dengan timeout; DOI diprioritaskan, kemudian judul dicari bila bukti DOI belum cukup.
 
-FastAPI adalah aplikasi **ASGI** dan kode ini memerlukan Python 3.10 atau lebih baru. Sebelum deploy di cPanel, pastikan paket hosting dapat menjalankan Uvicorn atau menyediakan jalur ASGI yang sesuai. Panduan standar cPanel Application Manager memakai **Passenger/WSGI**, sehingga belum cukup untuk menjalankan `app.main:app` secara langsung. Verifikasi versi Python, dukungan proses/proxy, dan pemasangan wheel pada hosting nyata. ML shadow dapat dibiarkan nonaktif agar deployment dasar tidak membutuhkan paket numerik. Lihat [panduan FastAPI](https://fastapi.tiangolo.com/deployment/manually/) dan [Application Manager cPanel](https://docs.cpanel.net/cpanel/software/application-manager/).
+FastAPI adalah aplikasi **ASGI** dan kode ini memerlukan Python 3.10 atau lebih baru. Untuk cPanel CloudLinux Passenger, pilih Python 3.12 jika tersedia (atau 3.11), gunakan `passenger_wsgi.py` sebagai startup file dan `application` sebagai entry point. File tersebut mengadaptasi FastAPI ke WSGI melalui `a2wsgi`; uji dahulu pada aplikasi staging karena perilaku Passenger dan kapasitas host belum diverifikasi. ML shadow dapat dibiarkan nonaktif agar deployment dasar tidak membutuhkan paket numerik. Lihat [panduan cPanel](docs/cpanel_deployment_plan.md).
 
 ## Autentikasi Supabase, Kuota, History & Kontrak API (Phase 5B.1–5B.4)
 

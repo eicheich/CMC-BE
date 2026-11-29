@@ -5,3 +5,4 @@ rapidfuzz
 pytest
 PyJWT
 cryptography
+a2wsgi==1.10.10
