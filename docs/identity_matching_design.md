@@ -57,16 +57,29 @@ Setelah kandidat dipilih, periksa judul, penulis, tahun, dan DOI secara terpisah
 
 Untuk kompatibilitas, jika DOI input berhasil di-resolve ke **publikasi yang berbeda** dan pencarian judul tidak menemukan karya yang dimaksud, `metadata_mismatch` masih dapat dipakai dengan alasan eksplisit “DOI resolves to a different publication”. Dalam kasus itu penilaian identitas kandidat adalah `different`, bukan `same`; `best_match` adalah target DOI, bukan karya yang telah diverifikasi. Perilaku ini perlu didokumentasikan jelas di UI. `not_found` berarti tidak ditemukan pada sumber yang tersedia, bukan bukti referensi palsu. Jika satu API gagal tetapi API lain memberi kandidat, respons tetap mengikuti bukti yang ada dan menyebut keterbatasan sumber bila relevan.
 
-## Perubahan schema dan API yang minimal
+## Kontrak API Phase 4D
 
-Lima nama `status` tetap cukup sebagai hasil ringkas, tetapi **tidak cukup** untuk membedakan “karya sama dengan metadata salah” dari “DOI menunjuk kandidat lain”. Usulan perubahan aditif pada `PreviewResponse`:
+Lima nama `status` tetap menjadi hasil ringkas. Dua field opsional ditambahkan pada `PreviewResponse` untuk membedakan karya sama dengan metadata salah dari DOI yang menunjuk kandidat lain:
 
-```python
-identity_assessment: Literal["same", "possible", "different", "unresolved"] | None = None
-metadata_assessment: Literal["consistent", "mismatch", "insufficient"] | None = None
+```json
+{
+  "status": "metadata_mismatch",
+  "identity_assessment": {
+    "result": "same",
+    "reason": "Title and other metadata support the same publication."
+  },
+  "metadata_assessment": {
+    "title": "match",
+    "authors": "match",
+    "year": "mismatch",
+    "doi": "unavailable"
+  }
+}
 ```
 
-Field opsional menjaga request lama (`style` default `apa`) dan pembaca respons lama tetap berfungsi. `Citation`, `Work`, `Comparison`, `match_score`, `reasons`, dan endpoint tetap ada. `Comparison` tetap memakai `None` untuk atribut yang tidak dapat dibandingkan. Dalam implementasi, hasil detail per field dan provenance kandidat dapat disimpan secara internal; tidak perlu membuat field respons baru untuk setiap atribut. Frontend Vue 3 dapat mengadopsi dua field baru bertahap, dengan fallback ke `status` selama transisi.
+`identity_assessment.result` bernilai `same`, `different`, atau `uncertain` untuk kandidat yang diperiksa; `different` tidak berarti referensi input palsu. Setiap field `metadata_assessment` bernilai `match`, `mismatch`, atau `unavailable`. `match` pada judul dan penulis berarti melewati ambang kemiripan rule-based saat ini, bukan teks identik. `unavailable` berarti salah satu sisi tidak cukup datanya, bukan ketidakcocokan. Ketika tidak ada kandidat atau API gagal, hasil identitas `uncertain` dan keempat metadata `unavailable`. Field opsional juga dapat bernilai `null` pada objek respons lama yang dibuat tanpa assessment.
+
+Request, endpoint, `Citation`, `Work`, `Comparison`, `match_score`, `reasons`, dan lima status tetap sama. Frontend Vue 3 dapat membaca field baru bila tersedia dan tetap memakai `status` sebagai fallback. Untuk DOI yang ter-resolve ke publikasi berbeda, `status` lama `metadata_mismatch` tetap berlaku, sementara `identity_assessment.result` bernilai `different` dan alasan menjelaskan konflik DOI/judul.
 
 ## Risiko dan edge cases
 

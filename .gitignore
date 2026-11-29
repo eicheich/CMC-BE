@@ -6,3 +6,10 @@ venv/
 .env
 .env.*
 !.env.example
+data/.evaluation_cache/
+data/reference/
+.coverage*
+*.log
+*.tmp
+*.pem
+*.key

@@ -3,6 +3,5 @@ uvicorn
 httpx
 rapidfuzz
 pytest
-scikit-learn==1.6.1
-joblib
-pandas
+PyJWT
+cryptography

@@ -5,10 +5,11 @@ from typing import Literal, NamedTuple
 import httpx
 from rapidfuzz import fuzz
 
-from app.metadata import fetch_candidates
+from app.metadata import fetch_candidates, normalized_doi
 from app.ml.predictor import observe_shadow
 from app.parser import parse_citation
-from app.schemas import Citation, CitationStyle, Comparison, PreviewResponse, Work
+from app.schemas import (Citation, CitationStyle, Comparison, IdentityAssessmentResult,
+                         MetadataAssessmentResult, PreviewResponse, Work)
 
 
 TITLE_RELEVANT = 65
@@ -146,6 +147,23 @@ def assess_metadata(citation: Citation, comparison: Comparison) -> MetadataAsses
         complete=complete)
 
 
+def cross_source_conflicts(work: Work, candidates: list[Work]) -> list[str]:
+    doi = normalized_doi(work.doi)
+    if not doi:
+        return []
+    conflicts: set[str] = set()
+    for other in candidates:
+        if other.source == work.source or normalized_doi(other.doi) != doi:
+            continue
+        if work.title and other.title and fuzz.ratio(work.title.casefold(), other.title.casefold()) < TITLE_DOI_CONFLICT:
+            conflicts.add("title")
+        if work.authors and other.authors and (similarity := author_similarity(work.authors, other.authors)) is not None and similarity < AUTHOR_CONFLICT:
+            conflicts.add("authors")
+        if work.year is not None and other.year is not None and work.year != other.year:
+            conflicts.add("year")
+    return sorted(conflicts)
+
+
 def consistency_issues(citation: Citation, work: Work, comparison: Comparison) -> list[str]:
     title = comparison.title_similarity
     relevant = (title is not None and title >= TITLE_RELEVANT) or comparison.doi_match is True
@@ -190,6 +208,9 @@ def classify(citation: Citation, comparison: Comparison, score: float, issues: l
 async def verify(raw: str, client: httpx.AsyncClient, style: CitationStyle = "apa") -> PreviewResponse:
     citation = parse_citation(raw, style)
 
+    unavailable_metadata = MetadataAssessmentResult(
+        title="unavailable", authors="unavailable", year="unavailable", doi="unavailable")
+
     def title_author_support(comparison: Comparison) -> bool:
         return (comparison.title_similarity is not None and comparison.title_similarity >= TITLE_STRONG
                 and (not citation.authors or comparison.author_match is not None
@@ -200,26 +221,49 @@ async def verify(raw: str, client: httpx.AsyncClient, style: CitationStyle = "ap
     if not works:
         return PreviewResponse(status="not_found" if any_success else "verification_unavailable",
                                input=citation, reasons=["No candidate found in available metadata sources." if any_success
-                                                        else "Metadata sources are unavailable."])
+                                                        else "Metadata sources are unavailable."],
+                               identity_assessment=IdentityAssessmentResult(
+                                   result="uncertain", reason="No publication candidate is available to assess."),
+                               metadata_assessment=unavailable_metadata)
 
     ranked = []
     for work in works:
         score, comparison, reasons = compare(citation, work)
         identity = assess_identity(comparison)
+        conflicts = cross_source_conflicts(work, works)
+        if conflicts:
+            identity = "uncertain"
         metadata = assess_metadata(citation, comparison)
         issues = consistency_issues(citation, work, comparison)
         relevant = (comparison.title_similarity is not None and
                     comparison.title_similarity >= TITLE_RELEVANT) or comparison.doi_match is True
         rank = {"same": 2, "uncertain": 1, "different": 0}[identity]
-        ranked.append((relevant, rank, title_author_support(comparison), score, not issues,
-                       work, comparison, reasons, issues, identity, metadata))
-    relevant, _, _, score, _, best, comparison, reasons, issues, identity, metadata = max(
-        ranked, key=lambda item: item[:5])
+        completeness = sum((bool(work.title), bool(work.authors), work.year is not None, bool(work.doi)))
+        ranked.append((relevant, rank, title_author_support(comparison), score, not issues, completeness,
+                       work, comparison, reasons, issues, identity, metadata, conflicts))
+    relevant, _, _, score, _, _, best, comparison, reasons, issues, identity, metadata, conflicts = max(
+        ranked, key=lambda item: item[:6])
     status = classify(citation, comparison, score, issues, identity=identity, metadata=metadata)
     if not relevant or status == "not_found":
         return PreviewResponse(status="not_found", input=citation,
-                               reasons=["No sufficiently relevant candidate found."])
+                               reasons=["No sufficiently relevant candidate found."],
+                               identity_assessment=IdentityAssessmentResult(
+                                   result=identity, reason="The available candidate does not establish a match."),
+                               metadata_assessment=unavailable_metadata)
+    if conflicts:
+        identity_reason = f"Metadata sources disagree on {', '.join(conflicts)} for the same DOI."
+        reasons = reasons + [identity_reason]
+    elif identity == "same":
+        identity_reason = "Title and other metadata support the same publication."
+    elif identity == "different" and comparison.doi_match is True:
+        identity_reason = "The DOI resolves to a publication with a conflicting title."
+    else:
+        identity_reason = "Available metadata does not establish the same publication."
     response = PreviewResponse(status=status, match_score=score, input=citation,
-                               best_match=best, comparison=comparison, reasons=reasons + issues)
+                               best_match=best, comparison=comparison, reasons=reasons + issues,
+                               identity_assessment=IdentityAssessmentResult(result=identity, reason=identity_reason),
+                               metadata_assessment=MetadataAssessmentResult(
+                                   title=metadata.title, authors=metadata.author,
+                                   year=metadata.year, doi=metadata.doi))
     observe_shadow(citation, best, style)
     return response

@@ -234,4 +234,3 @@ def extract_features_v41(df):
     ]
 
     return features
-

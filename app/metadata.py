@@ -45,8 +45,7 @@ async def fetch_candidates(client: httpx.AsyncClient, citation: Citation,
                            candidate_is_confident: Callable[[Work], bool] | None = None) -> tuple[list[Work], bool]:
     works: list[Work] = []
     any_success = False
-    seen_dois: set[str] = set()
-    seen_openalex_ids: set[str] = set()
+    seen_identifiers: set[tuple[str, str]] = set()
     contact = os.getenv("CROSSREF_CONTACT")
     headers = {"User-Agent": f"CheckMyCitation/0.1 (mailto:{contact})" if contact
                else "CheckMyCitation/0.1"}
@@ -60,19 +59,13 @@ async def fetch_candidates(client: httpx.AsyncClient, citation: Citation,
             identity = openalex_id(work)
             if (not work.title and not work.doi) or len(works) >= MAX_CANDIDATES:
                 return
-            if doi and doi in seen_dois:
-                if identity:
-                    seen_openalex_ids.add(identity)
-                return
-            if identity and identity in seen_openalex_ids:
-                if doi:
-                    seen_dois.add(doi)
+            identifiers = {(source, f"doi:{doi}")} if doi else set()
+            if identity:
+                identifiers.add((source, f"openalex:{identity}"))
+            if identifiers & seen_identifiers:
                 return
             works.append(work)
-            if doi:
-                seen_dois.add(doi)
-            if identity:
-                seen_openalex_ids.add(identity)
+            seen_identifiers.update(identifiers)
         except (AttributeError, TypeError, ValueError, ValidationError):
             pass
 
@@ -107,10 +100,14 @@ async def fetch_candidates(client: httpx.AsyncClient, citation: Citation,
             add(crossref["message"], "crossref")
         if openalex:
             add(openalex, "openalex")
-        if works and (not citation.title or all(
-                candidate_is_confident(work) if candidate_is_confident else
-                bool(work.title and work.title.strip().casefold() == citation.title.strip().casefold())
-                for work in works)):
+        def confident(work: Work) -> bool:
+            return (candidate_is_confident(work) if candidate_is_confident else
+                    bool(work.title and work.title.strip().casefold() == citation.title.strip().casefold()))
+
+        if works and (not citation.title or (any(confident(work) for work in works) and all(
+                confident(work) or bool(not work.authors and work.title and
+                                        work.title.strip().casefold() == citation.title.strip().casefold())
+                for work in works))):
             return works, any_success
 
     query = citation.title or citation.raw_citation

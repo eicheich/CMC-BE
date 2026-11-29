@@ -201,6 +201,27 @@ def test_shadow_logs_safe_skip_reason(monkeypatch, caplog):
 
 
 def test_endpoint_response_unchanged_when_shadow_enabled_or_failed(monkeypatch):
+    from types import SimpleNamespace
+    from app.auth import AuthenticatedUser, get_current_user
+    from app.supabase import QuotaReservation, get_supabase_client
+
+    async def fake_consume(_user_id):
+        return QuotaReservation(True, "res-test-1", 1, 9, "2026-11-23")
+
+    async def fake_refund(_res_id, _user_id):
+        return True
+
+    async def fake_insert(**_kwargs):
+        return None
+
+    fake_sb = SimpleNamespace(
+        consume_daily_quota=fake_consume,
+        refund_daily_quota=fake_refund,
+        insert_verification_history=fake_insert,
+    )
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id="00000000-0000-0000-0000-000000000001", role="authenticated")
+    app.dependency_overrides[get_supabase_client] = lambda: fake_sb
+
     original = httpx.AsyncClient
     published = {"id": "https://openalex.org/W1", "title": "Attention Is All You Need",
                  "publication_year": 2017, "doi": None,
@@ -214,12 +235,15 @@ def test_endpoint_response_unchanged_when_shadow_enabled_or_failed(monkeypatch):
                         lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs))
     request = {"citation": "Vaswani, A. (2017). Attention Is All You Need."}
     client = TestClient(app)
-    monkeypatch.delenv("CMC_ML_SHADOW", raising=False)
-    baseline = client.post("/api/v1/verifications/preview", json=request)
-    assert baseline.status_code == 200
+    try:
+        monkeypatch.delenv("CMC_ML_SHADOW", raising=False)
+        baseline = client.post("/api/v1/verifications/preview", json=request)
+        assert baseline.status_code == 200
 
-    monkeypatch.setenv("CMC_ML_SHADOW", "1")
-    assert client.post("/api/v1/verifications/preview", json=request).json() == baseline.json()
+        monkeypatch.setenv("CMC_ML_SHADOW", "1")
+        assert client.post("/api/v1/verifications/preview", json=request).json() == baseline.json()
 
-    monkeypatch.setattr(predictor, "load_model", lambda: (_ for _ in ()).throw(predictor.ModelError("missing")))
-    assert client.post("/api/v1/verifications/preview", json=request).json() == baseline.json()
+        monkeypatch.setattr(predictor, "load_model", lambda: (_ for _ in ()).throw(predictor.ModelError("missing")))
+        assert client.post("/api/v1/verifications/preview", json=request).json() == baseline.json()
+    finally:
+        app.dependency_overrides.clear()

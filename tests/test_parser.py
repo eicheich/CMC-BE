@@ -1,9 +1,37 @@
+from types import SimpleNamespace
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import AuthenticatedUser, get_current_user
 from app.main import app
 from app.parser import parse_citation
+from app.supabase import QuotaReservation, get_supabase_client
+
+
+@pytest.fixture(autouse=True)
+def _mock_auth_and_supabase():
+    async def fake_consume(_user_id):
+        return QuotaReservation(True, "res-test-1", 1, 9, "2026-11-23")
+
+    async def fake_refund(_res_id, _user_id):
+        return True
+
+    async def fake_insert(**_kwargs):
+        return None
+
+    fake_sb = SimpleNamespace(
+        consume_daily_quota=fake_consume,
+        refund_daily_quota=fake_refund,
+        insert_verification_history=fake_insert,
+    )
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id="00000000-0000-0000-0000-000000000001", role="authenticated")
+    app.dependency_overrides[get_supabase_client] = lambda: fake_sb
+    try:
+        yield
+    finally:
+        app.dependency_overrides.clear()
 
 
 # Synthetic references exercise recognizable syntax; they are not publication claims.
@@ -73,7 +101,9 @@ def test_endpoint_passes_style_and_preserves_response(monkeypatch, style, raw, _
     response = TestClient(app).post("/api/v1/verifications/preview", json={"citation": raw, "style": style})
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"status", "match_score", "input", "best_match", "comparison", "reasons"}
+    assert {"status", "match_score", "input", "best_match", "comparison", "reasons"} <= set(body)
+    assert body["identity_assessment"]["result"] == "uncertain"
+    assert set(body["metadata_assessment"].values()) == {"unavailable"}
     assert set(body["input"]) == {"raw_citation", "title", "authors", "year", "doi"}
     assert body["input"]["title"] == "A study of U.S. science"
 
