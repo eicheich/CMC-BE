@@ -1,6 +1,6 @@
 # Phase 5A: Authentication, Database & Usage Control Architecture
 
-**Status:** Design-Only (Menunggu Persetujuan Sebelum Phase 5B)
+**Status:** Design record; Phase 5B backend implementation is now present
 **Target Biaya Tambahan:** Rp0 (100% Free Tier)
 **Scope:** Backend FastAPI, Supabase Auth/PostgreSQL, Keamanan, Kontrak API Frontend Vue 3, dan Kelayakan Free-Tier/cPanel.
 **Catatan Repository:** Status repository tetap **NO-GO** untuk merge normal ke `main` sampai pembersihan histori `737cfd8` selesai sesuai `docs/repository_publication_plan.md`.
