@@ -39,6 +39,8 @@ Atur melalui cPanel **Setup Python App → Environment variables** atau `.env` y
 
 ## 6. Connectivity, Resource Limits & Smoke Check
 - [ ] Uji `GET /health` → `200 {"status": "ok"}`.
+- [ ] Uji `/docs` → `/docs/` → `200` tanpa loop redirect; `docs/` adalah folder fisik di repository.
+- [ ] Pastikan document root web tidak menyajikan file aplikasi secara langsung: `HEAD /app/config.py`, `/data/reference/cmc_train_v3.csv`, dan `/.env` harus ditolak atau `404`. Jika file proyek mendapat `200`, pisahkan document root dari application root atau minta host memperbaiki aturan static-file sebelum melayani pengguna.
 - [ ] Uji konektivitas keluar HTTPS dari cPanel ke:
   - `<SUPABASE_URL>/auth/v1/.well-known/jwks.json` (`200`, `ES256`)
   - `<SUPABASE_URL>/rest/v1/` (dengan header `apikey: <SUPABASE_SECRET_KEY>`)

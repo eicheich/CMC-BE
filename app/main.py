@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
-    application = FastAPI(title="Check My Citation API", version="0.1.0")
+    application = FastAPI(title="Check My Citation API", version="0.1.0", docs_url="/docs/")
     settings = get_settings()
     allowed_origins = [origin for origin in settings.cors_origins if origin != "*"]
     if len(allowed_origins) != len(settings.cors_origins):
